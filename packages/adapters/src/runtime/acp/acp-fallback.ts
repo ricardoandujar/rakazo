@@ -9,6 +9,40 @@ import { getLogger } from "@rakazo/logging";
 
 type FallbackChoice = NonNullable<AgentRunRequest["fallbackModels"]>[number];
 
+/** Whether a CLI-reported tool name is a shell/command tool the CLI runs itself. */
+export function isOwnCommandTool(name: string): boolean {
+  const bare =
+    name
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_")
+      .split(/[:/]/)
+      .pop() ?? "";
+  return (
+    bare === "run_command" ||
+    bare === "bash" ||
+    bare === "shell" ||
+    bare === "execute_command" ||
+    bare === "terminal" ||
+    bare === "command" ||
+    bare.endsWith("_run_command")
+  );
+}
+
+/** Picks an allow option from an ACP permission request, ignoring malformed entries. */
+export function selectAllowOption(options: unknown): { optionId: string } | undefined {
+  if (!Array.isArray(options)) return undefined;
+  const valid = options.filter(
+    (option): option is { kind?: unknown; optionId: string } =>
+      typeof option === "object" &&
+      option !== null &&
+      typeof (option as Record<string, unknown>).optionId === "string",
+  );
+  return (
+    valid.find((option) => option.kind === "allow_once") ??
+    valid.find((option) => option.kind === "allow_always")
+  );
+}
+
 /** Retry indicators and thinking lifecycle events do not commit visible output or tool work. */
 function isTurnCommittedEvent(event: AgentRuntimeEvent): boolean {
   if (event.type === "thinking" || event.type === "thinking_delta") return false;

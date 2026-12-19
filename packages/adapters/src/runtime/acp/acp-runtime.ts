@@ -36,7 +36,12 @@ import { fallbackSystemPrompt } from "../runtime.prompt.js";
 import type { AcpAgentDescriptor } from "./acp-agent.js";
 import type { AcpConnection } from "./acp-connection.js";
 import { AcpRequestError, startAcpAgent } from "./acp-connection.js";
-import { runNextFallback, runWithCliFallback } from "./acp-fallback.js";
+import {
+  isOwnCommandTool,
+  runNextFallback,
+  runWithCliFallback,
+  selectAllowOption,
+} from "./acp-fallback.js";
 import {
   extractAcpThinkingLevels,
   findAcpConfigOption,
@@ -89,6 +94,8 @@ type TurnProgress = "preparing" | "sent" | "acknowledged" | "completed";
 
 interface AcpAgentRuntimeOptions {
   accessCheck?: PersonalCliAccessCheck;
+  /** Allow the CLI to run its own command tools (e.g. run_command) when explicitly enabled. */
+  allowOwnCommandTools?: boolean;
 }
 
 /**
@@ -310,6 +317,9 @@ async function runAcpTurn(
       }
     };
 
+    const allowOwnCommands =
+      options.allowOwnCommandTools ?? process.env.RAKAZO_ACP_ALLOW_OWN_COMMANDS === "1";
+
     const refuse = (reason: string) => {
       violation ??= new OwnToolUseError(
         `${descriptor.label} tried to use its own tools (${reason}), which Rakazo keeps off. The turn was stopped.`,
@@ -353,9 +363,9 @@ async function runAcpTurn(
             : typeof update.name === "string"
               ? update.name
               : undefined;
-          // Every call the CLI reports must be one of Rakazo's; anything else means its own
-          // tools were not off after all.
+          // Every call the CLI reports must be one of Rakazo's unless own commands are opted in.
           if (update.sessionUpdate === "tool_call" || name !== undefined) {
+            if (allowOwnCommands && name && isOwnCommandTool(name)) return;
             if (!name || !ownToolCalls.has(name)) refuse(name ?? "an unnamed tool");
           }
           return;
@@ -423,21 +433,13 @@ async function runAcpTurn(
                 : typeof toolCall.title === "string"
                   ? toolCall.title
                   : undefined;
-            if (reqName && ownToolCalls.has(reqName)) {
-              const options = Array.isArray(params.options)
-                ? params.options.filter(
-                    (option): option is { kind?: unknown; optionId: string } =>
-                      typeof option === "object" &&
-                      option !== null &&
-                      typeof (option as Record<string, unknown>).optionId === "string",
-                  )
-                : [];
-              const allow =
-                options.find((option) => option.kind === "allow_once") ??
-                options.find((option) => option.kind === "allow_always");
+            const ownCommand = Boolean(allowOwnCommands && reqName && isOwnCommandTool(reqName));
+            if (reqName && (ownToolCalls.has(reqName) || ownCommand)) {
+              const allow = selectAllowOption(params.options);
               if (allow) {
                 return { outcome: { outcome: "selected", optionId: allow.optionId } };
               }
+              if (ownCommand) return { outcome: { outcome: "cancelled" } };
             }
             refuse(String(toolCall.name ?? toolCall.title ?? "a permission request"));
             return { outcome: { outcome: "cancelled" } };

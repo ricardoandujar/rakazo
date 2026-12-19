@@ -101,6 +101,36 @@ async function prompt(params) {
   if (text.includes("unheard")) await cancelled;
   if (text.includes("fail"))
     throw Object.assign(new Error("Model is overloaded"), { code: -32603 });
+  if (text.includes("native-read")) {
+    update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: "call-10",
+      name: "read_file",
+      title: "read_file",
+    });
+    await new Promise(() => {});
+  }
+  if (text.includes("own-command")) {
+    update(sessionId, {
+      sessionUpdate: "tool_call",
+      toolCallId: "call-11",
+      name: "run_command",
+      title: "run_command",
+    });
+    const decision = await ask("session/request_permission", {
+      sessionId,
+      toolCall: { toolCallId: "call-11", title: "run_command" },
+      options: [
+        { optionId: "once", kind: "allow_once", name: "Allow" },
+        { optionId: "no", kind: "reject_once", name: "Reject" },
+      ],
+    });
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: JSON.stringify(decision) },
+    });
+    return { stopReason: "end_turn" };
+  }
   if (text.includes("native")) {
     update(sessionId, {
       sessionUpdate: "tool_call",

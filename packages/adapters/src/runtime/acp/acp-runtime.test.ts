@@ -712,6 +712,22 @@ describe("acpAgentRuntime", () => {
     expect(error?.message).toContain("tried to use its own tools (bash)");
   });
 
+  it("allows own command tools when opted in while still refusing other native tools", async () => {
+    const runtime = acpAgentRuntime(fallback, descriptor(), {
+      accessCheck: allowed,
+      allowOwnCommandTools: true,
+    });
+
+    const allowedRun = await collect(runtime, request({ prompt: "own-command" }));
+    expect(allowedRun.error).toBeUndefined();
+    expect(JSON.parse(allowedRun.text)).toEqual({
+      outcome: { outcome: "selected", optionId: "once" },
+    });
+
+    const refusedRun = await collect(runtime, request({ prompt: "native-read" }));
+    expect(refusedRun.error?.message).toContain("tried to use its own tools (read_file)");
+  });
+
   it("approves permission requests for Rakazo's own MCP tools", async () => {
     const runtime = acpAgentRuntime(fallback, descriptor(), { accessCheck: allowed });
 
