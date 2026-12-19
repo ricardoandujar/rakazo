@@ -770,3 +770,73 @@ it("names a managed OAuth-only role by its catalog name without a credential", a
   await click(trigger("Change Model"));
   expect(document.body.textContent).not.toContain("Example subscription");
 });
+
+it("offers personal CLI models as main fallbacks, lets them reorder, and hides them on other roles", async () => {
+  const cliEntry: ModelCatalogEntry = {
+    provider: "antigravity-cli",
+    providerName: "Antigravity CLI",
+    id: "gemini-3-pro",
+    label: "Gemini 3 Pro",
+    billing: "",
+    auth: "cli",
+    placeholder: true,
+  };
+  const cliCred = {
+    id: "cli-key",
+    provider: "antigravity-cli",
+    label: "Antigravity CLI",
+    isDefault: false,
+    hasKey: true,
+    authKind: "cli" as const,
+    enabledModelIds: ["gemini-3-pro"],
+  };
+  api.forRole.mockResolvedValue([...catalog, cliEntry]);
+  saved = { primary: pin(chat), backups: [] };
+  await render({ credentials: [...credentials, cliCred] });
+
+  await click(trigger("Add fallback"));
+  const cliOption = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (entry) => optionName(entry) === "Gemini 3 Pro",
+  );
+  expect(cliOption).toBeDefined();
+  await click(cliOption);
+  expect(saved.backups).toEqual([
+    { provider: "antigravity-cli", modelId: "gemini-3-pro", credentialId: "cli-key" },
+  ]);
+
+  await click(trigger("Gemini 3 Pro options"));
+  const moveUp = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "Move up",
+  );
+  expect(moveUp).toBeDefined();
+  await click(moveUp);
+  expect(saved.primary).toEqual({
+    provider: "antigravity-cli",
+    modelId: "gemini-3-pro",
+    credentialId: "cli-key",
+  });
+  expect(saved.backups).toEqual([pin(chat)]);
+
+  await click(trigger("Gemini 3 Pro options"));
+  const moveDown = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent === "Move down",
+  );
+  expect(moveDown).toBeDefined();
+  await click(moveDown);
+  expect(saved.primary).toEqual(pin(chat));
+  expect(saved.backups).toEqual([
+    { provider: "antigravity-cli", modelId: "gemini-3-pro", credentialId: "cli-key" },
+  ]);
+
+  saved = { primary: pin(chat), backups: [] };
+  await render({
+    modelRole: "approval",
+    title: "Approval model",
+    credentials: [...credentials, cliCred],
+  });
+  await click(trigger("Add fallback"));
+  const approvalCli = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (entry) => optionName(entry) === "Gemini 3 Pro",
+  );
+  expect(approvalCli).toBeUndefined();
+});

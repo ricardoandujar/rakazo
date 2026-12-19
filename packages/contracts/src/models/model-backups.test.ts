@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { expectLinearTime } from "../testing/timing.test-support.js";
 import {
+  canMoveModelRoleRow,
   connectedBackupOptions,
   connectionDisplayName,
   distinctModelLabels,
+  filterRoleConnectProviders,
   modelMenuLabels,
   modelRoleChoiceKey,
   moveBackupChoice,
@@ -624,4 +626,47 @@ it("allocates suffixes once for many IDs with the same visible title", () => {
     const names = distinctModelLabels(ids, labels);
     expect(names[ids.at(-1)!]).toBe(`Chat (${ids.at(-1)}) (12000)`);
   });
+});
+
+it("includes personal CLI models and providers only when asked and lets rows reorder freely", () => {
+  const cliEntry: ModelCatalogEntry = {
+    provider: "antigravity-cli",
+    providerName: "Antigravity CLI",
+    id: "gemini-3-pro",
+    label: "Gemini 3 Pro",
+    billing: "",
+    auth: "cli",
+    placeholder: true,
+  };
+  const cliCred: ModelCredential = {
+    id: "cred-cli",
+    provider: "antigravity-cli",
+    label: "Antigravity CLI",
+    hasKey: true,
+    isDefault: false,
+    authKind: "cli",
+    enabledModelIds: ["gemini-3-pro"],
+  };
+  expect(connectedBackupOptions([cliEntry], [cliCred], false, false)).toEqual([]);
+  expect(connectedBackupOptions([cliEntry], [cliCred], false, true)).toEqual([
+    expect.objectContaining({
+      provider: "antigravity-cli",
+      modelId: "gemini-3-pro",
+      credentialId: "cred-cli",
+    }),
+  ]);
+  const providers = [
+    { id: "anthropic", auth: "both" },
+    { id: "antigravity-cli", auth: "cli" },
+  ];
+  expect(filterRoleConnectProviders(providers, [cliEntry], false)).toEqual([
+    { id: "anthropic", auth: "both" },
+  ]);
+  expect(filterRoleConnectProviders(providers, [cliEntry], true)).toEqual(providers);
+
+  const rows = ["http-primary", "cli-backup", "http-backup"];
+  expect(canMoveModelRoleRow(rows, 1, 0, 0)).toBe(true);
+  expect(canMoveModelRoleRow(rows, 0, 1, 0)).toBe(true);
+  expect(canMoveModelRoleRow(rows, 1, 0, 1)).toBe(false);
+  expect(canMoveModelRoleRow(rows, 1, 2, 1)).toBe(true);
 });

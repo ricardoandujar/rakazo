@@ -569,19 +569,15 @@ export function createRouterContext(deps: RouterDeps) {
     role: ModelRole,
     choices: ModelRoleChoice[],
     reads: CatalogReads = new Map(),
-    options: { allowCli?: boolean } = {},
   ): Promise<void> => {
     if (choices.length === 0) return;
     const catalog = await modelRoleCatalog(actor, role, "runnable", reads);
     for (const choice of choices) {
       assertModelProviderAllowed(choice.provider);
       const isPersonalCli = connectablePersonalCli(choice.provider) !== undefined;
-      if (isPersonalCli && (role !== "main" || options.allowCli === false)) {
+      if (isPersonalCli && role !== "main") {
         throw new ORPCError("BAD_REQUEST", {
-          message:
-            role === "main"
-              ? "Local CLI connections can only be used as the main model, not as a backup model."
-              : "Local CLI connections can only be used as the main model.",
+          message: "Local CLI connections can only be used as the main model.",
         });
       }
       if (isPersonalCli) {

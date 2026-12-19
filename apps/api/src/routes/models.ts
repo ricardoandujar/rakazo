@@ -225,9 +225,7 @@ export function modelsRoutes(ctx: RouterContext) {
         const { role, primary, backups, scope } = input;
         const reads: CatalogReads = new Map();
         if (primary) await validateRoleChoices(context.actor, role, [primary], reads);
-        if (backups?.length) {
-          await validateRoleChoices(context.actor, role, backups, reads, { allowCli: false });
-        }
+        if (backups?.length) await validateRoleChoices(context.actor, role, backups, reads);
         const deployment = await deploymentDefault(context.actor, role, scope);
         const settings = await updateModelRole(
           deps.prisma,
@@ -253,7 +251,7 @@ export function modelsRoutes(ctx: RouterContext) {
         if (input.expectedUserId && input.expectedUserId !== actor.userId)
           throw new ORPCError("FORBIDDEN");
         const { role, scope, key, choice } = input;
-        await validateRoleChoices(actor, role, [choice], undefined, { allowCli: false });
+        await validateRoleChoices(actor, role, [choice]);
         await updateModelRole(
           deps.prisma,
           {
@@ -325,7 +323,7 @@ export function modelsRoutes(ctx: RouterContext) {
             ...(saved?.creditOfferingId ? { creditOfferingId: saved.creditOfferingId } : {}),
           };
         });
-        await validateRoleChoices(context.actor, "main", backups, undefined, { allowCli: false });
+        await validateRoleChoices(context.actor, "main", backups);
         await updateModelRole(
           deps.prisma,
           { userId: context.actor.userId, spaceId: context.actor.spaceId },

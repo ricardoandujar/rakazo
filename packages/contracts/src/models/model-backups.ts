@@ -280,7 +280,10 @@ export function connectedBackupOptions(
   credentials: ModelCredential[],
   /** Screen work needs a model that accepts images, on a connection of the member's own. */
   computerUse = false,
-  /** Personal CLI connections can only run as the main primary model, not as backups or other roles. */
+  /**
+   * Personal CLI connections run the main agent's loop, so they can be its primary or a fallback.
+   * Other roles and computer use stay on HTTP models, which this list leaves out unless asked.
+   */
   includeCli = false,
 ): ConnectedBackupOption[] {
   const connections = new Map<string, ModelCredential[]>();
@@ -392,20 +395,15 @@ export function filterRoleConnectProviders<T extends { id: string; auth?: string
   return providers.filter((provider) => provider.auth !== "cli" && !cliProviders.has(provider.id));
 }
 
-/** Whether moving a role row to `target` keeps any CLI choice in the primary (index 0) slot. */
-export function canMoveModelRoleRow<T>(
-  rows: readonly T[],
+/** Whether a role row can move to `target`. A hidden organization primary stays put. */
+export function canMoveModelRoleRow(
+  rows: readonly unknown[],
   index: number,
   target: number,
   hiddenPrimaryCount: number,
-  isCliRow: (row: T) => boolean,
 ): boolean {
   if (target < hiddenPrimaryCount || target >= rows.length || target === index) return false;
-  const moving = rows[index];
-  if (!moving) return false;
-  if (isCliRow(moving) && target > 0) return false;
-  if (target === 0 && index > 0 && rows[0] && isCliRow(rows[0])) return false;
-  return true;
+  return index >= hiddenPrimaryCount && index < rows.length && rows[index] != null;
 }
 
 export function moveBackupChoice(

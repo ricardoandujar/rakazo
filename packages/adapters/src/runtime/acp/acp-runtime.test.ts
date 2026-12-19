@@ -1194,6 +1194,159 @@ describe("acpAgentRuntime", () => {
     expect(text).toBe("from the fallback");
     expect(recorded()).toHaveLength(0);
   });
+
+  it("falls back from a failing HTTP model to a personal CLI backup, even after retry indicators", async () => {
+    const failingFallback: AgentRuntime = {
+      describe: () => fallback.describe(),
+      async abort() {},
+      async *run() {
+        yield { type: "progress", activity: true, modelRetry: true, text: "Retrying..." };
+        yield { type: "thinking", active: true };
+        yield { type: "thinking", active: false };
+        throw new Error("Local server unreachable");
+      },
+    };
+    const runtime = acpAgentRuntime(failingFallback, descriptor(), { accessCheck: allowed });
+    const onModelChange = vi.fn(async () => {});
+
+    const { text, error } = await collect(
+      runtime,
+      request({
+        model: { provider: "local", id: "local/model" },
+        fallbackModels: [{ provider: "fake-agent", id: "fake/default", connectionId: "cli-1" }],
+        resolveFallbackModel: async (provider, id, connectionId) => ({
+          provider,
+          id,
+          connectionId,
+        }),
+        onModelChange,
+      }),
+    );
+
+    expect(error).toBeUndefined();
+    expect(text).toBe("ok");
+    expect(onModelChange).toHaveBeenCalledWith("fake-agent", "fake/default");
+  });
+
+  it("does not fall back to the CLI once the primary runtime emitted text", async () => {
+    const partialFallback: AgentRuntime = {
+      describe: () => fallback.describe(),
+      async abort() {},
+      async *run() {
+        yield { type: "text", text: "partial" };
+        throw new Error("Stream dropped");
+      },
+    };
+    const runtime = acpAgentRuntime(partialFallback, descriptor(), { accessCheck: allowed });
+    const onModelChange = vi.fn(async () => {});
+
+    const { text, error } = await collect(
+      runtime,
+      request({
+        model: { provider: "local", id: "local/model" },
+        fallbackModels: [{ provider: "fake-agent", id: "fake/default" }],
+        resolveFallbackModel: async (provider, id) => ({ provider, id }),
+        onModelChange,
+      }),
+    );
+
+    expect(text).toBe("partial");
+    expect(error?.message).toBe("Stream dropped");
+    expect(onModelChange).not.toHaveBeenCalled();
+    expect(recorded()).toHaveLength(0);
+  });
+
+  it("continues to later backups when a CLI backup cannot be prepared or fails before output", async () => {
+    const mixedFallback: AgentRuntime = {
+      describe: () => fallback.describe(),
+      async abort() {},
+      async *run(req) {
+        if (req.model.provider === "local") throw new Error("Local down");
+        yield { type: "text", text: `answered by ${req.model.provider}` };
+        yield { type: "done" };
+      },
+    };
+    const runtime = acpAgentRuntime(mixedFallback, descriptor(), { accessCheck: allowed });
+    const onModelChange = vi.fn(async () => {});
+
+    // CLI fails to prepare -> skips to later HTTP backup.
+    const skipped = await collect(
+      runtime,
+      request({
+        model: { provider: "local", id: "local/model" },
+        fallbackModels: [
+          { provider: "fake-agent", id: "fake/default" },
+          { provider: "openrouter", id: "backup/http" },
+        ],
+        resolveFallbackModel: async (provider, id) => {
+          if (provider === "fake-agent") throw new Error("CLI credential gone");
+          return { provider, id };
+        },
+        onModelChange,
+      }),
+    );
+    expect(skipped.error).toBeUndefined();
+    expect(skipped.text).toBe("answered by openrouter");
+    expect(onModelChange).toHaveBeenCalledWith("openrouter", "backup/http");
+
+    // CLI runs and fails before output -> falls through to later HTTP backup.
+    onModelChange.mockClear();
+    const cascaded = await collect(
+      runtime,
+      request({
+        prompt: "fail",
+        model: { provider: "local", id: "local/model" },
+        fallbackModels: [
+          { provider: "fake-agent", id: "fake/default" },
+          { provider: "openrouter", id: "backup/http" },
+        ],
+        resolveFallbackModel: async (provider, id) => ({ provider, id }),
+        onModelChange,
+      }),
+    );
+    expect(cascaded.error).toBeUndefined();
+    expect(cascaded.text).toBe("answered by openrouter");
+    expect(onModelChange.mock.calls).toEqual([
+      ["fake-agent", "fake/default"],
+      ["openrouter", "backup/http"],
+    ]);
+  });
+
+  it("preserves backup order across multiple stacked ACP runtimes", async () => {
+    const calls: string[] = [];
+    const base: AgentRuntime = {
+      describe: () => fallback.describe(),
+      async abort() {},
+      async *run(req) {
+        calls.push(`http:${req.model.provider}`);
+        if (req.model.provider !== "local") yield { type: "done" };
+        throw new Error("HTTP down");
+      },
+    };
+    const inner = acpAgentRuntime(base, descriptor({ id: "cli-inner" }), { accessCheck: allowed });
+    const outer = acpAgentRuntime(inner, descriptor({ id: "cli-outer" }), { accessCheck: allowed });
+    const onModelChange = vi.fn(async () => {});
+
+    // Order [cli-inner, cli-outer] with outer wrapping inner: inner runs first, then outer.
+    const { text, error } = await collect(
+      outer,
+      request({
+        prompt: "hello",
+        model: { provider: "local", id: "local/model" },
+        fallbackModels: [
+          { provider: "cli-inner", id: "fake/default" },
+          { provider: "cli-outer", id: "fake/default" },
+        ],
+        resolveFallbackModel: async (provider, id) => ({ provider, id }),
+        onModelChange,
+      }),
+    );
+
+    expect(error).toBeUndefined();
+    expect(text).toBe("ok");
+    expect(calls).toEqual(["http:local"]);
+    expect(onModelChange).toHaveBeenCalledWith("cli-inner", "fake/default");
+  });
 });
 
 describe("probeAcpAgent", () => {

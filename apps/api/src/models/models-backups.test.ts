@@ -2,6 +2,7 @@ import { SecretStoreUnavailableError } from "@rakazo/adapter-kit";
 import * as adapters from "@rakazo/adapters";
 import { listPiCatalog, serializeModelSecret } from "@rakazo/adapters";
 import type { Actor } from "@rakazo/contracts";
+import { modelRoleChoiceKey } from "@rakazo/contracts";
 import { getLogger } from "@rakazo/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -1095,4 +1096,92 @@ it("lets a deployment-managed model lead the main model like any other purpose",
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("allows a personal CLI connection as a main fallback but still rejects it for other roles", async () => {
+  const { call, prisma, roles } = setup({
+    personalCli: { hostEligible: () => true },
+  });
+  const httpCred = {
+    id: "credential-http",
+    userId: owner.userId,
+    provider: availableModel.provider,
+    label: "OpenRouter",
+    secretId: "secret-http",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    userPreferences: [],
+  };
+  const cliCred = {
+    id: "credential-cli",
+    userId: owner.userId,
+    provider: "antigravity-cli",
+    label: "Antigravity CLI",
+    secretId: "secret-cli",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    userPreferences: [],
+  };
+  const client = prisma as unknown as {
+    userModelCredential: {
+      findMany: ReturnType<typeof vi.fn>;
+      findFirst: ReturnType<typeof vi.fn>;
+    };
+    secret: { findMany: ReturnType<typeof vi.fn>; findFirst: ReturnType<typeof vi.fn> };
+  };
+  client.userModelCredential.findMany.mockResolvedValue([httpCred, cliCred]);
+  client.userModelCredential.findFirst.mockImplementation(
+    async ({ where }: { where: { id?: string } }) =>
+      [httpCred, cliCred].find((row) => row.id === where.id) ?? null,
+  );
+  const cliSecret = serializeModelSecret({
+    kind: "cli",
+    enabledModelIds: ["gemini-3-pro", "gemini-3-flash"],
+  });
+  client.secret.findMany.mockResolvedValue([
+    { id: "secret-http", ciphertext: "fixture-ciphertext" },
+    { id: "secret-cli", ciphertext: cliSecret },
+  ]);
+  client.secret.findFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+    id: where.id,
+    ciphertext: where.id === "secret-cli" ? cliSecret : "fixture-ciphertext",
+  }));
+
+  const primary = {
+    provider: availableModel.provider,
+    modelId: availableModel.id,
+    credentialId: httpCred.id,
+  };
+  const cliChoice = {
+    provider: "antigravity-cli",
+    modelId: "gemini-3-pro",
+    credentialId: cliCred.id,
+  };
+
+  expect(
+    (await call("models/setRole", { role: "main", primary, backups: [cliChoice] })).response.status,
+  ).toBe(200);
+  expect(roles()).toEqual([
+    expect.objectContaining({ role: "main", position: 0, provider: primary.provider }),
+    expect.objectContaining({ role: "main", position: 1, provider: "antigravity-cli" }),
+  ]);
+
+  expect(
+    (
+      await call("models/replaceFallback", {
+        role: "main",
+        key: modelRoleChoiceKey(cliChoice),
+        choice: { ...cliChoice, modelId: "gemini-3-flash" },
+      })
+    ).response.status,
+  ).toBe(200);
+
+  expect((await call("models/setBackups", [cliChoice])).response.status).toBe(200);
+
+  expect(
+    (await call("models/setRole", { role: "approval", backups: [cliChoice] })).response.status,
+  ).toBe(400);
+  expect(
+    (await call("models/setRole", { role: "computer", primary: cliChoice })).response.status,
+  ).toBe(400);
 });

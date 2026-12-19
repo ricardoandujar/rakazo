@@ -36,6 +36,7 @@ import { fallbackSystemPrompt } from "../runtime.prompt.js";
 import type { AcpAgentDescriptor } from "./acp-agent.js";
 import type { AcpConnection } from "./acp-connection.js";
 import { AcpRequestError, startAcpAgent } from "./acp-connection.js";
+import { runNextFallback, runWithCliFallback } from "./acp-fallback.js";
 import {
   extractAcpThinkingLevels,
   findAcpConfigOption,
@@ -111,7 +112,7 @@ export function acpAgentRuntime(
     },
     async *run(request, context) {
       if (request.model?.provider !== descriptor.id) {
-        yield* fallback.run(request, context);
+        yield* runWithCliFallback(runtime, fallback, descriptor.id, request, context);
         return;
       }
       const queue = createQueue();
@@ -143,13 +144,13 @@ export function acpAgentRuntime(
       // A turn the CLI failed before it produced anything moves to the person's backup model,
       // as a failed model call does in the runtime this one wraps. Using its own tools is not a
       // model failure.
-      const [backup, ...rest] = request.fallbackModels ?? [];
+      const backups = request.fallbackModels ?? [];
       if (
         request.compactSession ||
         started ||
         context?.signal?.aborted ||
         failure instanceof OwnToolUseError ||
-        !backup ||
+        backups.length === 0 ||
         !request.resolveFallbackModel
       ) {
         throw failure;
@@ -158,13 +159,7 @@ export function acpAgentRuntime(
         agent: descriptor.id,
         error: failure instanceof Error ? failure.message : String(failure),
       });
-      const model = await request.resolveFallbackModel(
-        backup.provider,
-        backup.id,
-        backup.connectionId,
-      );
-      await request.onModelChange?.(model.provider, model.id);
-      yield* runtime.run({ ...request, model, fallbackModels: rest }, context);
+      yield* runNextFallback(runtime, descriptor.id, request, backups, context, failure);
     },
   };
   return runtime;

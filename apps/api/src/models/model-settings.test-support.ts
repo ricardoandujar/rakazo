@@ -27,6 +27,7 @@ export function setupModelSettings(
     compatible?: { enabledModelIds: string[]; defaultModel: string; baseUrl?: string };
     /** Spaces whose member keeps their own models instead of the account's. */
     overrides?: Array<{ userId: string; spaceId: string }>;
+    personalCli?: RouterDeps["personalCli"];
   } = {},
 ) {
   const userPreferences = options.compatible
@@ -111,6 +112,7 @@ export function setupModelSettings(
     $queryRaw: vi.fn().mockResolvedValue([{ locked: 1 }]),
   };
   const prisma = {
+    user: { count: vi.fn(async () => 1) },
     deploymentSettings: { findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null) },
     // Saved choices that keep a model listed after new users stop being offered it.
     bot: { findMany: vi.fn(async () => []) },
@@ -159,6 +161,7 @@ export function setupModelSettings(
   });
   const deps = {
     codexCatalog: options.codexCatalog,
+    personalCli: options.personalCli,
     billing: options.credits ? { modelCreditsEnabled: true } : undefined,
     prisma,
     events: { publishSpaceChange: vi.fn(async () => undefined) },

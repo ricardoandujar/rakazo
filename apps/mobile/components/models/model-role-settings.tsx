@@ -163,9 +163,12 @@ export function ModelRoleSettings({
   const entryFor = (choice: ModelRoleChoice) =>
     catalogEntryFor(state.catalog, choice.provider, choice.modelId);
   const localizedCatalog = state.catalog.map(localizeModelEntry);
-  const options = connectedBackupOptions(localizedCatalog, credentials, role === "computer", false);
-  const primaryOptions =
-    role === "main" ? connectedBackupOptions(localizedCatalog, credentials, false, true) : options;
+  const options = connectedBackupOptions(
+    localizedCatalog,
+    credentials,
+    role === "computer",
+    role === "main",
+  );
   // What runs when the member chose no first model; named in the empty row.
   const deployment = state.settings?.deploymentPrimary ?? null;
   const modelLabel = (choice: ModelRoleChoice) =>
@@ -178,7 +181,7 @@ export function ModelRoleSettings({
   /** The row's own connection, or the provider's newest for rows that name none. */
   const connectionFor = (choice: ModelRoleChoice) => connectionForModelChoice(credentials, choice);
   const namesFor = (choice: ModelRoleChoice) =>
-    roleConnectionNames(choice, primaryOptions, t`Included`, (providerName) =>
+    roleConnectionNames(choice, options, t`Included`, (providerName) =>
       modelConnectionNames(
         localizeModelEntry(
           entryFor(choice) ?? {
@@ -279,7 +282,7 @@ export function ModelRoleSettings({
 
   function pickerRequest(slot: Slot, narrowed?: Narrowed): ModelPickerRequest {
     const primarySlot = isPrimarySlot(slot);
-    const includeCli = role === "main" && primarySlot;
+    const includeCli = role === "main";
     const all = narrowed
       ? connectedBackupOptions(
           narrowed.catalog.map(localizeModelEntry),
@@ -287,9 +290,7 @@ export function ModelRoleSettings({
           role === "computer",
           includeCli,
         )
-      : includeCli
-        ? primaryOptions
-        : options;
+      : options;
     const pool = all.filter(
       (option) => !narrowed || option.credentialId === narrowed.choice.credentialId,
     );
@@ -547,14 +548,12 @@ export function ModelRoleSettings({
               },
             ]
           : [];
-        const isCliChoice = (row: ModelRoleChoice) =>
-          connectionFor(row)?.authKind === "cli" || entryFor(row)?.auth === "cli";
         const actions: MenuAction[] = [
           ...thinkingMenu,
-          ...(canMoveModelRoleRow(rows, index, index - 1, hiddenPrimaryCount, isCliChoice)
+          ...(canMoveModelRoleRow(rows, index, index - 1, hiddenPrimaryCount)
             ? [{ id: "moveUp", title: t`Move up`, image: "arrow.up" as const }]
             : []),
-          ...(canMoveModelRoleRow(rows, index, index + 1, hiddenPrimaryCount, isCliChoice)
+          ...(canMoveModelRoleRow(rows, index, index + 1, hiddenPrimaryCount)
             ? [{ id: "moveDown", title: t`Move down`, image: "arrow.down" as const }]
             : []),
           ...(connection && modelSettingsEditable(connection, entryFor(choice), choice.modelId)
