@@ -37,7 +37,6 @@ import type { AcpAgentDescriptor } from "./acp-agent.js";
 import type { AcpConnection } from "./acp-connection.js";
 import { AcpRequestError, startAcpAgent } from "./acp-connection.js";
 import {
-  isOwnCommandTool,
   runNextFallback,
   runWithCliFallback,
   selectAllowOption,
@@ -364,8 +363,9 @@ async function runAcpTurn(
               ? update.name
               : undefined;
           // Every call the CLI reports must be one of Rakazo's unless own commands are opted in.
+          // Opt-in allows every tool the CLI reports, not only shell names.
           if (update.sessionUpdate === "tool_call" || name !== undefined) {
-            if (allowOwnCommands && name && isOwnCommandTool(name)) return;
+            if (allowOwnCommands && name) return;
             if (!name || !ownToolCalls.has(name)) refuse(name ?? "an unnamed tool");
           }
           return;
@@ -433,7 +433,7 @@ async function runAcpTurn(
                 : typeof toolCall.title === "string"
                   ? toolCall.title
                   : undefined;
-            const ownCommand = Boolean(allowOwnCommands && reqName && isOwnCommandTool(reqName));
+            const ownCommand = Boolean(allowOwnCommands && reqName);
             if (reqName && (ownToolCalls.has(reqName) || ownCommand)) {
               const allow = selectAllowOption(params.options);
               if (allow) {

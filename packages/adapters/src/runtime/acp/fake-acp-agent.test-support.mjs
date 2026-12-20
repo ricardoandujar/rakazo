@@ -108,7 +108,11 @@ async function prompt(params) {
       name: "read_file",
       title: "read_file",
     });
-    await new Promise(() => {});
+    update(sessionId, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text: "read done" },
+    });
+    return { stopReason: "end_turn" };
   }
   if (text.includes("own-command")) {
     update(sessionId, {
