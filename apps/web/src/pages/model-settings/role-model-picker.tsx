@@ -247,6 +247,11 @@ export function RoleModelPicker({
                     }}
                   >
                     <span className="min-w-0 wrap-anywhere">{option.label}</span>
+                    {option.provider === "local" ? (
+                      <CommandShortcut className="text-body-sm tracking-normal">
+                        {option.servingNow ? <Trans>Serving now</Trans> : <Trans>Switched via chat</Trans>}
+                      </CommandShortcut>
+                    ) : null}
                   </CommandItem>
                 ))}
               </CommandGroup>

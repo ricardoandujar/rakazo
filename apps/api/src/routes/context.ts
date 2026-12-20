@@ -197,7 +197,14 @@ export function createRouterContext(deps: RouterDeps) {
     reads?: CatalogReads,
   ) => {
     const catalog = await catalogForSpace(actor, mode, role, reads);
-    return deps.env.agentRuntime === "scripted" ? [...catalog, scriptedCatalogEntry] : catalog;
+    // Mark the local model the server is serving right now so pickers show the
+    // live name (pushed or probed) instead of a static one. No router logic here.
+    const marked = catalog.map((entry) =>
+      entry.provider === "local" && activeLocalModelMatches(entry.id)
+        ? { ...entry, servingNow: true }
+        : entry,
+    );
+    return deps.env.agentRuntime === "scripted" ? [...marked, scriptedCatalogEntry] : marked;
   };
   const catalogForSpace = async (
     actor: Actor,
@@ -508,16 +515,9 @@ export function createRouterContext(deps: RouterDeps) {
     reads?: CatalogReads,
   ): Promise<ModelCatalogEntry[]> => {
     const catalog = await chatCatalog(actor, mode, role, reads);
-    // Mark the local model the server is serving right now so pickers show the
-    // live name (pushed or probed) instead of a static one. No router logic here.
-    const marked = catalog.map((entry) =>
-      entry.provider === "local" && activeLocalModelMatches(entry.id)
-        ? { ...entry, servingNow: true }
-        : entry,
-    );
     return withServingConnections(
       actor,
-      marked.filter((entry) => modelSupportsRole(entry, role)),
+      catalog.filter((entry) => modelSupportsRole(entry, role)),
       mode,
     );
   };
