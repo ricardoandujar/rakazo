@@ -1,4 +1,4 @@
-import type { ModelOAuthBegin } from "@rakazo/contracts";
+import type { ModelCatalogEntry, ModelOAuthBegin } from "@rakazo/contracts";
 import { waitForModelOAuthCompletion } from "@rakazo/core";
 import type { RpcClient } from "../query/rpc";
 import { rpc } from "../query/rpc";
@@ -16,4 +16,14 @@ export async function waitForModelOAuth(
     expiresInSeconds,
     signal,
   });
+}
+
+/**
+ * The label a local row shows: the model name actually being served when this entry
+ * is the served one, otherwise the catalog label. Remote entries always use label.
+ */
+export function serveLabel(entry: ModelCatalogEntry): string {
+  return entry.provider === "local" && entry.servingNow && entry.servingName
+    ? entry.servingName
+    : entry.label;
 }

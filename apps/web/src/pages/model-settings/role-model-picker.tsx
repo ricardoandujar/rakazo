@@ -18,6 +18,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelCatalogEntry } from "../../lib/models/model-auth";
+import { serveLabel } from "../../lib/models/model-auth";
 
 /** `baseUrl` presets an OpenAI-compatible server, such as a hosted preset. */
 export type ConnectableProvider = { id: string; name: string; baseUrl?: string; auth?: string };
@@ -246,7 +247,7 @@ export function RoleModelPicker({
                       close();
                     }}
                   >
-                    <span className="min-w-0 wrap-anywhere">{option.label}</span>
+                    <span className="min-w-0 wrap-anywhere">{serveLabel(option)}</span>
                     {option.provider === "local" ? (
                       <CommandShortcut className="text-body-sm tracking-normal">
                         {option.servingNow ? <Trans>Serving now</Trans> : <Trans>Switched via chat</Trans>}

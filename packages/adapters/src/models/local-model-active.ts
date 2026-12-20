@@ -15,6 +15,9 @@ let probedName: string | undefined;
 /** When the probe last ran, so reads do not re-fetch on every call. */
 let probedAt = 0;
 
+/** The pin the probe source reports (`active`): the catalog-facing model id. */
+let probedPin: string | undefined;
+
 /**
  * Records a name pushed in by an external method. An empty or missing name clears it.
  */
@@ -59,6 +62,8 @@ export async function probeActiveLocalModel(
         const parsed = JSON.parse(text) as Record<string, unknown>;
         const candidate = parsed.modelName ?? parsed.model ?? parsed.name ?? parsed.active;
         name = typeof candidate === "string" ? candidate.trim() : "";
+        const pinCandidate = typeof parsed.active === "string" ? parsed.active.trim() : "";
+        if (pinCandidate) probedPin = pinCandidate;
       } catch {
         name = "";
       }
@@ -71,15 +76,23 @@ export async function probeActiveLocalModel(
   }
 }
 
+/** The pin the probe source reports (`active`), used to match catalog entries. */
+export function getActiveLocalModelPin(): string | undefined {
+  return probedPin;
+}
+
 /**
- * Whether modelId is the local model the server is serving right now. Tolerant of the
- * naming gap between a router pin and a catalog model id (exact, or one contains the
- * other, case-insensitive). False when no active name is known.
+ * Whether modelId is the local model the server is serving right now. Matches the
+ * probe's pin (`active` — the catalog-facing id) first, then tolerates the naming gap
+ * against the served name (exact, or one contains the other, case-insensitive). False
+ * when no active name is known.
  */
 export function activeLocalModelMatches(modelId: string): boolean {
+  const a = modelId.toLowerCase();
+  const pin = getActiveLocalModelPin()?.toLowerCase();
+  if (pin && (a === pin || a.includes(pin) || pin.includes(a))) return true;
   const active = getActiveLocalModel();
   if (!active) return false;
-  const a = modelId.toLowerCase();
   const b = active.toLowerCase();
   return a === b || a.includes(b) || b.includes(a);
 }
