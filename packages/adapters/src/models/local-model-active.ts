@@ -38,7 +38,7 @@ export function getActiveLocalModel(): string | undefined {
 
 /**
  * Probe mode: fetch the configured source and record the name it reports. The source
- * answers with JSON carrying an `active`, `model`, or `name` field, or with the bare
+ * answers with JSON carrying a `modelName`, `active`, `model`, or `name` field, or with the bare
  * name as text. Returns the name, or the previous value on any failure (the caller
  * keeps its static fallback).
  */
@@ -57,7 +57,7 @@ export async function probeActiveLocalModel(
     if (text.startsWith("{")) {
       try {
         const parsed = JSON.parse(text) as Record<string, unknown>;
-        const candidate = parsed.active ?? parsed.model ?? parsed.name;
+        const candidate = parsed.modelName ?? parsed.model ?? parsed.name ?? parsed.active;
         name = typeof candidate === "string" ? candidate.trim() : "";
       } catch {
         name = "";

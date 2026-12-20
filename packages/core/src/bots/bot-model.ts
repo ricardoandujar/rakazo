@@ -176,13 +176,13 @@ export function botModelState({
       modelLabel: defaultEntry?.label,
     },
   );
-  // The local server serves whichever model is latched, not the pinned name, so when the
-  // bot is on a local model the badge shows the one being served now (marked in the catalog).
-  const servingNowEntry = catalog.find((entry) => entry.servingNow);
-  const shownServingNow =
-    servingNowEntry && shown?.provider === servingNowEntry.provider ? servingNowEntry : undefined;
+  // The local server serves whichever model is latched, not the pinned name, so the badge
+  // shows the name it is actually serving (carried on the catalog) when the bot is local.
+  const servedEntry = shown
+    ? catalog.find((entry) => entry.servingName && entry.provider === shown.provider)
+    : undefined;
   const fullName =
-    shortModelName(shownServingNow?.label) ??
+    shortModelName(servedEntry?.servingName) ??
     shortModelName(shown?.modelLabel ?? shown?.label) ??
     (selectedModelKey ? undefined : (shortModelName(defaultEntry?.label) ?? me?.defaultModel)) ??
     undefined;

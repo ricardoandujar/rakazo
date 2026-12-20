@@ -47,7 +47,7 @@ import {
   validateCreditOfferingChoice,
   withLiveModelSettings,
 } from "@rakazo/adapters";
-import { activeLocalModelMatches } from "@rakazo/adapters";
+import { activeLocalModelMatches, getActiveLocalModel, probeActiveLocalModel } from "@rakazo/adapters";
 import type {
   Actor,
   ModelCatalogEntry,
@@ -197,11 +197,19 @@ export function createRouterContext(deps: RouterDeps) {
     reads?: CatalogReads,
   ) => {
     const catalog = await catalogForSpace(actor, mode, role, reads);
-    // Mark the local model the server is serving right now so pickers show the
-    // live name (pushed or probed) instead of a static one. No router logic here.
+    // The local server serves one model at a time: mark the matching catalog entry and
+    // carry the served name itself, which need not be a catalog entry (an alias no entry
+    // lists). The name is pushed or probed by the app; no router logic here.
+    const activeUrl = process.env.RAKAZO_LOCAL_MODELS_ACTIVE_URL?.trim();
+    if (activeUrl) void probeActiveLocalModel(activeUrl);
+    const active = getActiveLocalModel();
     const marked = catalog.map((entry) =>
-      entry.provider === "local" && activeLocalModelMatches(entry.id)
-        ? { ...entry, servingNow: true }
+      entry.provider === "local"
+        ? {
+            ...entry,
+            servingNow: activeLocalModelMatches(entry.id),
+            ...(active ? { servingName: active } : {}),
+          }
         : entry,
     );
     return deps.env.agentRuntime === "scripted" ? [...marked, scriptedCatalogEntry] : marked;

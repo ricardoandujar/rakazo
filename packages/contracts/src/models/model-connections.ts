@@ -484,6 +484,8 @@ export const ModelCatalogEntrySchema = z.object({
   recommended: z.boolean().optional(),
   /** The local model the server is serving right now, from the dynamic active name (push or probe). */
   servingNow: z.boolean().optional(),
+  /** The name the local server is actually serving, carried on its entries; need not be a catalog entry. */
+  servingName: z.string().optional(),
   /** The provider's connections that can run it, when not all of them can. */
   credentialIds: z.array(z.string()).optional(),
   /** Available through the deployment without a personal credential. */
