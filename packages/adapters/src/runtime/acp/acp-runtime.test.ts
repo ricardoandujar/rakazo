@@ -1211,14 +1211,17 @@ describe("acpAgentRuntime", () => {
     expect(recorded()).toHaveLength(0);
   });
 
-  it("falls back from a failing HTTP model to a personal CLI backup, even after retry indicators", async () => {
+  it("falls back from a failing HTTP model to a personal CLI backup, even after retry indicators or 0-token usage", async () => {
+    let seenExternalFallback: boolean | undefined;
     const failingFallback: AgentRuntime = {
       describe: () => fallback.describe(),
       async abort() {},
-      async *run() {
+      async *run(req) {
+        seenExternalFallback = req.hasExternalFallback;
         yield { type: "progress", activity: true, modelRetry: true, text: "Retrying..." };
         yield { type: "thinking", active: true };
         yield { type: "thinking", active: false };
+        yield { type: "usage", provider: "local", model: "local/model", inputTokens: 0, outputTokens: 0 };
         throw new Error("Local server unreachable");
       },
     };
@@ -1241,6 +1244,7 @@ describe("acpAgentRuntime", () => {
 
     expect(error).toBeUndefined();
     expect(text).toBe("ok");
+    expect(seenExternalFallback).toBe(true);
     expect(onModelChange).toHaveBeenCalledWith("fake-agent", "fake/default");
   });
 

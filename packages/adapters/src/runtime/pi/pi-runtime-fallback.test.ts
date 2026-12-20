@@ -4385,3 +4385,19 @@ describe("Pi runtime tool call ids", () => {
     ).toEqual(callIds);
   });
 });
+
+describe("Pi runtime external fallback fast failover", () => {
+  it("skips provider retry backoff and sets maxRetries: 0 when an external fallback is queued", async () => {
+    providerState.stream.mockImplementation(() =>
+      stream(primary, message(primary, [], "error", "Connection error.")),
+    );
+
+    await expect(
+      run({ ...request(), hasExternalFallback: true }),
+    ).rejects.toThrow("Connection error.");
+
+    expect(providerState.stream).toHaveBeenCalledOnce();
+    expect(providerState.stream.mock.calls[0]?.[2]).toMatchObject({ maxRetries: 0 });
+    expect(providerState.delay).not.toHaveBeenCalled();
+  });
+});

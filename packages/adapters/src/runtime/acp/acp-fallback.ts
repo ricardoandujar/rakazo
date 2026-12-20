@@ -45,7 +45,8 @@ export function selectAllowOption(options: unknown): { optionId: string } | unde
 
 /** Retry indicators and thinking lifecycle events do not commit visible output or tool work. */
 function isTurnCommittedEvent(event: AgentRuntimeEvent): boolean {
-  if (event.type === "thinking" || event.type === "thinking_delta") return false;
+  if (event.type === "thinking" || event.type === "thinking_delta" || event.type === "usage")
+    return false;
   if (event.type === "progress" && event.modelRetry) return false;
   return true;
 }
@@ -111,7 +112,10 @@ export async function* runWithCliFallback(
   const cliAndAfter = choices.slice(cliAt);
   let committed = false;
   try {
-    for await (const event of fallback.run({ ...request, fallbackModels: before }, context)) {
+    for await (const event of fallback.run(
+      { ...request, fallbackModels: before, hasExternalFallback: true },
+      context,
+    )) {
       if (isTurnCommittedEvent(event)) committed = true;
       yield event;
     }

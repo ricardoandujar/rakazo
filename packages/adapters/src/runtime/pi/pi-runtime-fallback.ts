@@ -76,6 +76,8 @@ export interface FallbackStreamState {
   backupOutcomes: Map<string, ModelBackupOutcome>;
   /** Calls repeated, given more room or continued after a cut; bounded per run. */
   selfRecoveries: number;
+  /** Set once any call in this run has committed visible output or completed a turn. */
+  committedOutput?: boolean;
   /** More room for the next call, after a call ran out of it inside a tool call. */
   nextCallRecovery?: { maxTokens?: number; thinkingLevel?: ModelThinkingLevel };
   /**
@@ -423,6 +425,8 @@ export function fallbackAwareModelStream(
           });
         }
       }
+      const hasExternalFallback =
+        Boolean(state.request.hasExternalFallback) && !state.committedOutput;
       try {
         const apiKey = target.credentials?.accessToken ?? target.apiKey;
         const reasoning = thinkingLevel === "off" ? undefined : thinkingLevel;
@@ -430,7 +434,7 @@ export function fallbackAwareModelStream(
           sentTarget,
           requestContext(),
           // With backups the switch replaces the SDK's retry, so a hung model is not waited on twice.
-          state.request.fallbackModels?.length
+          state.request.fallbackModels?.length || hasExternalFallback
             ? { ...attemptOptions, apiKey, reasoning, maxRetries: 0 }
             : thinkingOverride
               ? { ...attemptOptions, reasoning }
@@ -635,8 +639,14 @@ export function fallbackAwareModelStream(
                 break;
               }
               // A paused endpoint or a request that cannot fit needs a different model.
+              // When an outer runtime has a backup queued and no output is committed yet,
+              // throw immediately so it can fail over instead of burning through the retry backoff.
               // Other failures retry the same model only when they are transient.
-              if (!requiresDifferentModel && isTransientModelError(providerError)) {
+              if (
+                !hasExternalFallback &&
+                !requiresDifferentModel &&
+                isTransientModelError(providerError)
+              ) {
                 firstRetryableError ??= event;
                 const idle = event.error.errorMessage === MODEL_STREAM_IDLE_TIMEOUT_MESSAGE;
                 const backoff = idle
@@ -850,6 +860,7 @@ export function fallbackAwareModelStream(
               }
             }
             // A completed tool call or final-only reply can be the first usable output.
+            state.committedOutput = true;
             setRetrying(false);
             for (const pending of buffered) output.push(pending);
             buffered = [];
@@ -864,6 +875,7 @@ export function fallbackAwareModelStream(
           if (eventHasVisibleText(event, blankIsEmpty)) {
             setRetrying(false);
             sawVisibleOutput = true;
+            state.committedOutput = true;
             for (const pending of buffered) output.push(pending);
             buffered = [];
             output.push(event);

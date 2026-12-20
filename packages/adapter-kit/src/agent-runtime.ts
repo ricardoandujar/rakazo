@@ -245,6 +245,8 @@ export interface AgentRunRequest {
   computerModel?: AgentRunModel;
   /** Ordered backups. Thinking effort here is an explicit choice, separate from connection defaults. */
   fallbackModels?: Array<Pick<AgentRunModel, "provider" | "id" | "connectionId" | "thinkingLevel">>;
+  /** True when an outer runtime (e.g. a CLI backup) will take over if this run fails before committing output. */
+  hasExternalFallback?: boolean;
   /** Resolve one configured backup lazily so healthy primary turns do no extra auth work. */
   resolveFallbackModel?: (
     provider: string,
