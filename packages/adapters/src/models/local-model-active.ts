@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The active local model name — which model the local server is actually serving
  * right now. Rakazo defines the interface; the app supplies the value either by
  * probing a configured source or by an external method pushing it in (for example
@@ -69,4 +69,17 @@ export async function probeActiveLocalModel(
   } catch {
     return probedName;
   }
+}
+
+/**
+ * Whether modelId is the local model the server is serving right now. Tolerant of the
+ * naming gap between a router pin and a catalog model id (exact, or one contains the
+ * other, case-insensitive). False when no active name is known.
+ */
+export function activeLocalModelMatches(modelId: string): boolean {
+  const active = getActiveLocalModel();
+  if (!active) return false;
+  const a = modelId.toLowerCase();
+  const b = active.toLowerCase();
+  return a === b || a.includes(b) || b.includes(a);
 }

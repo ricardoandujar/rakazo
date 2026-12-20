@@ -482,6 +482,8 @@ export const ModelCatalogEntrySchema = z.object({
   protocol: z.enum(["chat", "decisions"]).optional(),
   /** Preselected for a new connection when there is no saved model choice. */
   recommended: z.boolean().optional(),
+  /** The local model the server is serving right now, from the dynamic active name (push or probe). */
+  servingNow: z.boolean().optional(),
   /** The provider's connections that can run it, when not all of them can. */
   credentialIds: z.array(z.string()).optional(),
   /** Available through the deployment without a personal credential. */

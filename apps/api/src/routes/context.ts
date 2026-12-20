@@ -47,6 +47,7 @@ import {
   validateCreditOfferingChoice,
   withLiveModelSettings,
 } from "@rakazo/adapters";
+import { activeLocalModelMatches } from "@rakazo/adapters";
 import type {
   Actor,
   ModelCatalogEntry,
@@ -507,9 +508,16 @@ export function createRouterContext(deps: RouterDeps) {
     reads?: CatalogReads,
   ): Promise<ModelCatalogEntry[]> => {
     const catalog = await chatCatalog(actor, mode, role, reads);
+    // Mark the local model the server is serving right now so pickers show the
+    // live name (pushed or probed) instead of a static one. No router logic here.
+    const marked = catalog.map((entry) =>
+      entry.provider === "local" && activeLocalModelMatches(entry.id)
+        ? { ...entry, servingNow: true }
+        : entry,
+    );
     return withServingConnections(
       actor,
-      catalog.filter((entry) => modelSupportsRole(entry, role)),
+      marked.filter((entry) => modelSupportsRole(entry, role)),
       mode,
     );
   };
