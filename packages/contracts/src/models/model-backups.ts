@@ -94,7 +94,7 @@ export function modelMenuLabels(
   return Object.fromEntries(result);
 }
 
-/** Server names take precedence over catalog placeholders in role menus and selected rows. */
+/** A compatible server's own label wins; otherwise the catalog entry's name, else the model id. */
 export function connectedModelLabel(
   credential: ModelCredential | undefined,
   modelId: string,
@@ -102,7 +102,7 @@ export function connectedModelLabel(
 ): string {
   const labels =
     credential?.provider === OPENAI_COMPATIBLE_PROVIDER_ID ? credential.modelLabels : undefined;
-  return compatibleModelLabel(labels, modelId, entry && !entry.placeholder ? entry.label : modelId);
+  return compatibleModelLabel(labels, modelId, entry?.label || modelId);
 }
 
 /** A deployment or credit offering never borrows a personal server's name for the same ID. */
