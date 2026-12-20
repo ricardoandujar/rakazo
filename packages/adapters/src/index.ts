@@ -1,4 +1,4 @@
-export { botMemoryBudget } from "@rakazo/core/node/bot-memory-limit";
+﻿export { botMemoryBudget } from "@rakazo/core/node/bot-memory-limit";
 export * from "./analytics/experiments.js";
 export * from "./analytics/product-analytics.js";
 export * from "./approvals/auto-review.js";
@@ -194,6 +194,7 @@ export {
   availableModelCreditOfferings,
 } from "./model-credits/routing.js";
 export * from "./models/ai-consent.js";
+export * from "./models/local-model-active.js";
 export { hostedModelCreditObserver } from "./models/credits/model-credit-observer.js";
 export * from "./models/credits/model-credit-reconciler.js";
 export * from "./models/deployment-model.js";

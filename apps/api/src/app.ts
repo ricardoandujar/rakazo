@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+﻿import { createHmac } from "node:crypto";
 import type {
   AgentContextStrategy,
   AgentRuntime,
@@ -97,6 +97,7 @@ import { cors } from "hono/cors";
 import { finishStalledOrganizationDeletions } from "./account/account-deletion.js";
 import { mountAccountImportRoute } from "./account/account-import-route.js";
 import { mountExportRoutes } from "./account/export-routes.js";
+import { mountLocalModelActiveRoute } from "./models/local-model-active-route.js";
 import { mountAuthCapabilities } from "./auth/auth-capabilities.js";
 import {
   authLibraryLogger,
@@ -768,6 +769,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   app.use("*", sendRenewedCookies);
   preventSessionResponseCaching(app);
   mountAppAssociation(app, env);
+  mountLocalModelActiveRoute(app);
   if (localEmailEmulator && env.nodeEnv === "development") {
     app.get(
       "/api/dev/emails",

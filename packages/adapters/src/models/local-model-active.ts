@@ -1,0 +1,72 @@
+﻿/**
+ * The active local model name — which model the local server is actually serving
+ * right now. Rakazo defines the interface; the app supplies the value either by
+ * probing a configured source or by an external method pushing it in (for example
+ * the router's switch hook). No router-specific code lives here, so the router
+ * stays external to Rakazo.
+ */
+
+/** Last name pushed in by an external method (push mode). */
+let pushedName: string | undefined;
+
+/** Last name read from a probe (probe mode). */
+let probedName: string | undefined;
+
+/** When the probe last ran, so reads do not re-fetch on every call. */
+let probedAt = 0;
+
+/**
+ * Records a name pushed in by an external method. An empty or missing name clears it.
+ */
+export function setActiveLocalModel(name: string | undefined): void {
+  const trimmed = typeof name === "string" ? name.trim() : "";
+  pushedName = trimmed || undefined;
+}
+
+/** The name pushed in by an external method, if any. */
+export function getPushedLocalModel(): string | undefined {
+  return pushedName;
+}
+
+/**
+ * The current active local model name. A pushed value wins over a probed one; when
+ * neither is set the caller falls back to its static config.
+ */
+export function getActiveLocalModel(): string | undefined {
+  return pushedName ?? probedName;
+}
+
+/**
+ * Probe mode: fetch the configured source and record the name it reports. The source
+ * answers with JSON carrying an `active`, `model`, or `name` field, or with the bare
+ * name as text. Returns the name, or the previous value on any failure (the caller
+ * keeps its static fallback).
+ */
+export async function probeActiveLocalModel(
+  url: string,
+  fetchFn: typeof fetch = fetch,
+  maxAgeMs = 15000,
+): Promise<string | undefined> {
+  const now = Date.now();
+  if (probedName && now - probedAt < maxAgeMs) return probedName;
+  try {
+    const response = await fetchFn(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) return probedName;
+    const text = (await response.text()).trim();
+    let name = text;
+    if (text.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(text) as Record<string, unknown>;
+        const candidate = parsed.active ?? parsed.model ?? parsed.name;
+        name = typeof candidate === "string" ? candidate.trim() : "";
+      } catch {
+        name = "";
+      }
+    }
+    probedAt = now;
+    if (name) probedName = name;
+    return probedName;
+  } catch {
+    return probedName;
+  }
+}
