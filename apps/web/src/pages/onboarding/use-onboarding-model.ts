@@ -128,7 +128,6 @@ export function useOnboardingModel({
   const providers = useMemo(() => {
     const seen = new Map<string, ModelCatalogEntry>();
     for (const entry of catalog) {
-      if (entry.auth === "cli") continue;
       if (!seen.has(entry.provider)) seen.set(entry.provider, entry);
     }
     return popularModelProvidersFirst(
@@ -139,7 +138,8 @@ export function useOnboardingModel({
   }, [catalog]);
 
   const subscriptionSignIn = selected?.signIn !== undefined && providerAuth !== "key";
-  const acceptsKey = selected?.auth !== "oauth" && providerAuth !== "sign-in";
+  const acceptsKey =
+    selected?.auth !== "oauth" && selected?.auth !== "cli" && providerAuth !== "sign-in";
   const signInLabel = selected?.oauthLabel ?? t`Sign in`;
   const openAiCompatibleReady = openAiCompatibleConnectReady({
     apiKey,
@@ -150,6 +150,17 @@ export function useOnboardingModel({
   });
   const connect = useSave({
     save: async (_input: undefined, client) => {
+      if (selected?.auth === "cli") {
+        // CLI providers run on the host's own sign-in; no key is sent.
+        await client.models.connect({
+          provider,
+          cli: true,
+          modelId,
+          label: selected.providerName ?? provider,
+          surface: analyticsSurface(),
+        });
+        return;
+      }
       if (isOpenAiCompatible) {
         await client.models.connect({
           provider,
@@ -187,7 +198,8 @@ export function useOnboardingModel({
       !oauthPending &&
       !connect.pending &&
       routingReady &&
-      (isOpenAiCompatible ? openAiCompatibleReady : acceptsKey && apiKey.trim()),
+      (selected.auth === "cli" ||
+        (isOpenAiCompatible ? openAiCompatibleReady : acceptsKey && apiKey.trim())),
   );
   // Subscriptions and the common API providers first; every other provider follows by name.
   const providerOptions = useMemo(() => {
