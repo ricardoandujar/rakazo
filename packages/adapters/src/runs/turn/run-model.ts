@@ -586,6 +586,7 @@ export function resolvedModelRunFields(
     callObserver: resolved.callObserver,
     ...(resolved.accountId ? { accountId: resolved.accountId } : {}),
     ...(resolved.gatewayId ? { gatewayId: resolved.gatewayId } : {}),
+    ...(resolved.cliConnection ? { cliConnection: true as const } : {}),
     ...(resolved.projectId ? { projectId: resolved.projectId } : {}),
     ...(resolved.region ? { region: resolved.region } : {}),
     ...(resolved.zeroDataRetention ? { zeroDataRetention: true } : {}),
