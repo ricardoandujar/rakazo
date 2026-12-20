@@ -1,6 +1,10 @@
 import type { AgentRunRequest } from "@rakazo/adapter-kit";
 import type { MessageBlock } from "@rakazo/contracts";
-import { APP_USAGE_TODAY, disabledBuiltinToolSet } from "@rakazo/contracts";
+import {
+  APP_USAGE_TODAY,
+  disabledBuiltinToolSet,
+  OPENAI_COMPATIBLE_PROVIDER_ID,
+} from "@rakazo/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
   chatAppConnectNote,
@@ -65,6 +69,7 @@ import {
   ROUTINE_RESTOCK_NOTE_START,
 } from "../../routines/routine-watch.prompt.js";
 import { filterStrategicInitiativeTools } from "../../routines/strategic-initiative.js";
+import { LOCAL_PROVIDER_ID } from "../../runtime/pi/models/pi-local-provider-id.js";
 import {
   createEarlierFileQueue,
   listCurrentTurnFiles,
@@ -114,6 +119,25 @@ import { lazyRunComputer, runningComputerForSave, workspaceSaveTarget } from "./
 import { BOT_DIRECTORY_LIMIT } from "./run-instructions.prompt.js";
 import { runReplyMode } from "./run-replies.prompt.js";
 import { createRunTrustLoaders } from "./run-trust.js";
+
+/** A named cloud account stays fixed; a local or compatible endpoint that is down still uses the main-role fallback list. */
+export function primaryModelIsFixed(
+  selected: {
+    provider?: string;
+    fixedPersonalConnection?: boolean;
+    connectionId?: string | null;
+  },
+  modelLocked: boolean,
+): boolean {
+  const localEndpoint =
+    selected.provider === LOCAL_PROVIDER_ID ||
+    selected.provider === OPENAI_COMPATIBLE_PROVIDER_ID;
+  return (
+    modelLocked ||
+    (selected.fixedPersonalConnection && !localEndpoint) ||
+    Boolean(selected.connectionId?.startsWith(ORGANIZATION_MODEL_CONNECTION_PREFIX))
+  );
+}
 
 /** Undefined when the run cannot start its model: it was failed instead of starting a turn. */
 export async function startTurnModel(
@@ -209,9 +233,7 @@ export async function startTurnModel(
     defaults,
     scripted,
     registerRunSecrets,
-    modelLocked ||
-      selected.fixedPersonalConnection ||
-      selected.connectionId?.startsWith(ORGANIZATION_MODEL_CONNECTION_PREFIX),
+    primaryModelIsFixed(selected, modelLocked),
   );
   const started = await startRunModel(
     deps,
