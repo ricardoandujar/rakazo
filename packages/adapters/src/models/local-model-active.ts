@@ -87,6 +87,22 @@ export function getActiveLocalModelPin(): string | undefined {
  * against the served name (exact, or one contains the other, case-insensitive). False
  * when no active name is known.
  */
+const QUANT_TOKEN = /^(?:(?:nv|b)?fp\d+|int\d+|q\d.*)$/;
+
+/** Versioned model-family tokens (e.g. "qwen4", "qwen3.8") for matching across alias/catalog names. */
+function familyVersionTokens(value: string): string[] {
+  return value
+    .toLowerCase()
+    .split(/[^a-z0-9.]+/)
+    .filter(
+      (token) =>
+        token.length >= 4 &&
+        /[a-z]/.test(token) &&
+        /\d/.test(token) &&
+        !QUANT_TOKEN.test(token),
+    );
+}
+
 export function activeLocalModelMatches(modelId: string): boolean {
   const a = modelId.toLowerCase();
   const pin = getActiveLocalModelPin()?.toLowerCase();
@@ -94,5 +110,8 @@ export function activeLocalModelMatches(modelId: string): boolean {
   const active = getActiveLocalModel();
   if (!active) return false;
   const b = active.toLowerCase();
-  return a === b || a.includes(b) || b.includes(a);
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  const idTokens = new Set(familyVersionTokens(a));
+  if (!idTokens.size) return false;
+  return familyVersionTokens(b).some((token) => idTokens.has(token));
 }

@@ -203,15 +203,16 @@ export function createRouterContext(deps: RouterDeps) {
     const activeUrl = process.env.RAKAZO_LOCAL_MODELS_ACTIVE_URL?.trim();
     if (activeUrl) void probeActiveLocalModel(activeUrl);
     const active = getActiveLocalModel();
-    const marked = catalog.map((entry) =>
-      entry.provider === "local"
-        ? {
-            ...entry,
-            servingNow: activeLocalModelMatches(entry.id),
-            ...(active ? { servingName: active } : {}),
-          }
-        : entry,
-    );
+    const marked = catalog.map((entry) => {
+      if (entry.provider !== "local") return entry;
+      const servingNow = activeLocalModelMatches(entry.id);
+      return {
+        ...entry,
+        servingNow,
+        ...(active ? { servingName: active } : {}),
+        ...(servingNow && active ? { label: active } : {}),
+      };
+    });
     return deps.env.agentRuntime === "scripted" ? [...marked, scriptedCatalogEntry] : marked;
   };
   const catalogForSpace = async (
