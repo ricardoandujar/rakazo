@@ -15,6 +15,7 @@ import { deliverFinishedShells } from "../../computers/sandbox/shell-command-str
 import { withAutomatedLabels } from "../../messaging/automated-messages.js";
 import { withCloudflareAuth } from "../../models/endpoints/cloudflare-ai-gateway.js";
 import { turnMedia } from "../../models/endpoints/turn-media.js";
+import { probeActiveLocalModel } from "../../models/local-model-active.js";
 import { CUT_REPLY_CONTINUATION_PROMPT } from "../../runs/assembly/continuation.prompt.js";
 import { uniqueToolCallIdStream } from "../../runs/turn/tool-call-ids.js";
 import type { ComputerModeCheckpoint } from "../../runs/turn/turn-checkpoint.js";
@@ -27,6 +28,7 @@ import { turnHistorySignals } from "../context/turn-cache.js";
 import type { RejectedProviderRequest } from "../provider-request-shape.js";
 import { attachRejectedRequests, rejectedRequestsOf } from "../provider-request-shape.js";
 import { withoutThinkingFrom } from "../thinking-signatures.js";
+import { LOCAL_PROVIDER_ID } from "./models/pi-local-provider.js";
 import { estimatePiImageTokens } from "./pi-image-context.js";
 import {
   buildTurnCheckpoint,
@@ -212,6 +214,14 @@ export class PiAgentRuntime implements AgentRuntime {
           !sameModelTarget(saved.backupModel, request.model)
         ) {
           request = { ...request, model: await restoreTurnModel(request, saved.backupModel) };
+        }
+        const activeLocalModelUrl = process.env.RAKAZO_LOCAL_MODELS_ACTIVE_URL?.trim();
+        if (
+          activeLocalModelUrl &&
+          (request.model.provider === LOCAL_PROVIDER_ID ||
+            request.fallbackModels?.some((m) => m.provider === LOCAL_PROVIDER_ID))
+        ) {
+          await probeActiveLocalModel(activeLocalModelUrl);
         }
         const selectedModel = resolveRuntimeModel(request.model);
         if (!selectedModel.model) {

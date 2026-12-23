@@ -18,6 +18,17 @@ let probedAt = 0;
 /** The pin the probe source reports (`active`): the catalog-facing model id. */
 let probedPin: string | undefined;
 
+/** Context window the probe source reports for the model it is serving now. */
+let probedContextWindow: number | undefined;
+
+/** Max output tokens the probe source reports for the model it is serving now. */
+let probedMaxTokens: number | undefined;
+
+/** A positive safe integer, or undefined for anything else. */
+function positiveSafeInteger(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
 /**
  * Records a name pushed in by an external method. An empty or missing name clears it.
  */
@@ -64,6 +75,10 @@ export async function probeActiveLocalModel(
         name = typeof candidate === "string" ? candidate.trim() : "";
         const pinCandidate = typeof parsed.active === "string" ? parsed.active.trim() : "";
         if (pinCandidate) probedPin = pinCandidate;
+        // A fresh JSON response replaces the limits; omitted or invalid values clear them
+        // so switching to an endpoint without limits falls back to the static config.
+        probedContextWindow = positiveSafeInteger(parsed.contextWindow);
+        probedMaxTokens = positiveSafeInteger(parsed.maxTokens);
       } catch {
         name = "";
       }
@@ -74,6 +89,17 @@ export async function probeActiveLocalModel(
   } catch {
     return probedName;
   }
+}
+
+/**
+ * The context window and max output tokens the probe source last reported for the
+ * active local model. Either is undefined when the source did not report it.
+ */
+export function getActiveLocalModelLimits(): { contextWindow?: number; maxTokens?: number } {
+  return {
+    ...(probedContextWindow !== undefined ? { contextWindow: probedContextWindow } : {}),
+    ...(probedMaxTokens !== undefined ? { maxTokens: probedMaxTokens } : {}),
+  };
 }
 
 /** The pin the probe source reports (`active`), used to match catalog entries. */

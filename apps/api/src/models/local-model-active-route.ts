@@ -1,6 +1,7 @@
 ﻿import type { Hono } from "hono";
 import {
   getActiveLocalModel,
+  getActiveLocalModelLimits,
   probeActiveLocalModel,
   setActiveLocalModel,
 } from "@rakazo/adapters";
@@ -36,6 +37,6 @@ export function mountLocalModelActiveRoute(app: Hono): void {
   app.get("/api/models/local-active", async (c) => {
     const url = process.env.RAKAZO_LOCAL_MODELS_ACTIVE_URL?.trim();
     if (url) await probeActiveLocalModel(url);
-    return c.json({ active: getActiveLocalModel() ?? null });
+    return c.json({ active: getActiveLocalModel() ?? null, ...getActiveLocalModelLimits() });
   });
 }

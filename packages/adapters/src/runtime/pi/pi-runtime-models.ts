@@ -18,6 +18,7 @@ import { DEFAULT_OPENROUTER_MODEL_ID } from "../../models/deployment-model.js";
 import { withDataRetention } from "../../models/endpoints/data-retention.js";
 import { withVertexRouting } from "../../models/endpoints/google-vertex-routing.js";
 import type { turnMedia } from "../../models/endpoints/turn-media.js";
+import { getActiveLocalModelLimits } from "../../models/local-model-active.js";
 import { piBuiltinModels } from "./models/pi-builtin-models.js";
 import { PiRuntimeCredentialStore, toOAuthCredential } from "./models/pi-credentials.js";
 import {
@@ -25,7 +26,7 @@ import {
   withLiveImageInput,
   withModelCapabilities,
 } from "./models/pi-live-model.js";
-import { registerLocalProvider } from "./models/pi-local-provider.js";
+import { LOCAL_PROVIDER_ID, registerLocalProvider } from "./models/pi-local-provider.js";
 import { applyPiModelCompatibility } from "./models/pi-model-compat.js";
 import { CHATGPT_OAUTH_PROVIDER } from "./models/pi-oauth.js";
 import {
@@ -110,6 +111,18 @@ export function resolveRuntimeModel(modelConfig: AgentRunRequest["model"]): {
   const credentials = credentialStoreForRequest({ model: modelConfig }, provider);
   const models = modelsForRequest({ model: modelConfig }, provider, credentials);
   let model = models.getModel(provider, modelId);
+  // The local server's active model reports its own limits; explicit per-model
+  // overrides below still win over them.
+  if (model && provider === LOCAL_PROVIDER_ID) {
+    const limits = getActiveLocalModelLimits();
+    if (limits.contextWindow !== undefined || limits.maxTokens !== undefined) {
+      model = {
+        ...model,
+        ...(limits.contextWindow !== undefined ? { contextWindow: limits.contextWindow } : {}),
+        ...(limits.maxTokens !== undefined ? { maxTokens: limits.maxTokens } : {}),
+      };
+    }
+  }
   const listed = model !== undefined;
   let hasCardCeiling = listed;
   if (
